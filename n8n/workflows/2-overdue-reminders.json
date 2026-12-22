@@ -141,53 +141,6 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "={{ $env.RESEND_API_URL }}/emails",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Idempotency-Key",
-              "value": "=lendloop-overdue-{{ $json.loanId }}-{{ $json.date }}"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ from: $env.EMAIL_FROM, to: [$json.to], subject: $json.subject, html: $json.html, text: $json.text }) }}",
-        "options": {
-          "timeout": 5000,
-          "batching": {
-            "batch": {
-              "batchSize": 2,
-              "batchInterval": 1000
-            }
-          }
-        }
-      },
-      "id": "node-15",
-      "name": "Send with Resend",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1320,
-        300
-      ],
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "lendloopResend01",
-          "name": "LendLoop: Resend API key"
-        }
-      },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 1500,
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
         "assignments": {
           "assignments": [
             {
@@ -199,7 +152,7 @@
             {
               "id": "f1",
               "name": "body",
-              "value": "={{ JSON.stringify({ loanId: $('Write reminder').item.json.loanId, date: $('Write reminder').item.json.date, status: $json.error ? 'failed' : 'sent', error: $json.error ? String($json.error.message ?? $json.error) : undefined }) }}",
+              "value": "={{ JSON.stringify({ loanId: $('One at a time').item.json.loanId, date: $('One at a time').item.json.date, status: $json.error ? 'failed' : 'sent', error: $json.error ? String($json.error.message ?? $json.error) : undefined }) }}",
               "type": "string"
             }
           ]
@@ -211,8 +164,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        1540,
-        300
+        1760,
+        400
       ]
     },
     {
@@ -228,8 +181,8 @@
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
       "position": [
-        1760,
-        300
+        1980,
+        400
       ],
       "credentials": {
         "crypto": {
@@ -268,8 +221,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1980,
-        300
+        2200,
+        400
       ],
       "retryOnFail": true,
       "maxTries": 4,
@@ -277,16 +230,60 @@
     },
     {
       "parameters": {
-        "jsCode": "// Results are saved by now. Throwing here starts the error workflow.\nconst failed = $('Sign write-back').all().filter((item) => JSON.parse(item.json.body).status === 'failed').length;\nif (failed > 0) throw new Error(failed + ' overdue reminder(s) could not be sent');\nif ($('Fetch overdue loans').first().json.hasMore) throw new Error('More overdue loans than one run handles. Run this workflow again.');\nreturn [];"
+        "jsCode": "// Results are saved by now. Throwing here starts the error workflow.\nconst runs = $('Write reminder').all().map((_, run) => $('Sign write-back').first(0, run));\nconst failed = runs.filter((item) => JSON.parse(item.json.body).status === 'failed').length;\nif (failed > 0) throw new Error(failed + ' overdue reminder(s) could not be sent');\nif ($('Fetch overdue loans').first().json.hasMore) throw new Error('More overdue loans than one run handles. Run this workflow again.');\nreturn [];"
       },
       "id": "node-19",
       "name": "Fail loudly if needed",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2200,
+        1540,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "node-33",
+      "name": "One at a time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1320,
         300
       ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.EMAIL_FROM }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "both",
+        "text": "={{ $json.text }}",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "node-15",
+      "name": "Send with Gmail",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        400
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "lendloopGmail001",
+          "name": "LendLoop: Gmail"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -349,18 +346,7 @@
       "main": [
         [
           {
-            "node": "Send with Resend",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send with Resend": {
-      "main": [
-        [
-          {
-            "node": "Prepare write-back",
+            "node": "One at a time",
             "type": "main",
             "index": 0
           }
@@ -393,7 +379,36 @@
       "main": [
         [
           {
+            "node": "One at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One at a time": {
+      "main": [
+        [
+          {
             "node": "Fail loudly if needed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send with Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send with Gmail": {
+      "main": [
+        [
+          {
+            "node": "Prepare write-back",
             "type": "main",
             "index": 0
           }

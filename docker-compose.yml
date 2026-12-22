@@ -7,12 +7,11 @@ services:
     ports:
       - "127.0.0.1:5678:5678"
     environment:
-      # Workflows read these four settings, so env access is switched on.
+      # Workflows read these three settings, so env access is switched on.
       # None of them is a secret.
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       CONVEX_SITE_URL: http://host.docker.internal:3211
-      RESEND_API_URL: ${RESEND_API_URL:-https://api.resend.com}
-      EMAIL_FROM: ${EMAIL_FROM:-LendLoop <onboarding@resend.dev>}
+      EMAIL_FROM: LendLoop <${GMAIL_USER:-}>
       APP_URL: ${APP_URL:-http://localhost:3000}
       GENERIC_TIMEZONE: ${TIMEZONE:-UTC}
       N8N_DIAGNOSTICS_ENABLED: "false"

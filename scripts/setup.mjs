@@ -58,9 +58,13 @@ for (const [name, value] of Object.entries(settings)) {
 }
 
 console.log("2/3 Saving credentials in n8n");
-const resendKey = process.env.RESEND_API_KEY;
-if (!resendKey)
-  console.warn("    RESEND_API_KEY is empty, so email will fail.");
+const gmailUser = process.env.GMAIL_USER;
+// Google shows the password in groups of four. The spaces aren't part of it.
+const gmailPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, "");
+if (!gmailUser || !gmailPassword)
+  console.warn(
+    "    GMAIL_USER or GMAIL_APP_PASSWORD is empty, so email will fail.",
+  );
 const credentials = [
   {
     id: "lendloopVerify01",
@@ -75,10 +79,16 @@ const credentials = [
     data: { hmacSecret: toConvex },
   },
   {
-    id: "lendloopResend01",
-    name: "LendLoop: Resend API key",
-    type: "httpBearerAuth",
-    data: { token: resendKey || "not-set" },
+    id: "lendloopGmail001",
+    name: "LendLoop: Gmail",
+    type: "smtp",
+    data: {
+      user: gmailUser || "not-set",
+      password: gmailPassword || "not-set",
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+    },
   },
 ];
 run("docker", compose("up", "-d", "--wait", "n8n"));

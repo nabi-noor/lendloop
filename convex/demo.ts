@@ -4,7 +4,6 @@ import { internalMutation, MutationCtx } from "./_generated/server";
 import { addDays, today } from "./lib/dates";
 import { enqueue } from "./outbox";
 
-// Resend's test address: accepts mail and delivers it to nobody.
 const NEIGHBORS = [
   { key: "maya", name: "Maya Lind", trustedLender: true },
   { key: "omar", name: "Omar Reyes", trustedLender: false },
@@ -67,12 +66,14 @@ const TOOLS = [
 async function addUser(
   ctx: MutationCtx,
   { key, name, trustedLender }: (typeof NEIGHBORS)[number],
+  inbox: string,
 ) {
   return await ctx.db.insert("users", {
     // No sign-in can ever produce this identifier.
     tokenIdentifier: `demo|${key}`,
     name,
-    email: `delivered+${key}@resend.dev`,
+    // you+maya@gmail.com arrives at you@gmail.com, so no stranger gets mail.
+    email: inbox.replace("@", `+${key}@`),
     role: "user",
     trustedLender,
   });
@@ -82,7 +83,8 @@ async function addUser(
  * npx convex run demo:seed '{"email":"you@example.com"}'
  *
  * Adds three neighbors with tools and loans. With an email, that signed-in
- * person becomes the borrower of the overdue loan, so the reminder reaches them.
+ * person becomes the borrower of the overdue loan, and mail to the neighbors
+ * arrives in their inbox too.
  */
 export const seed = internalMutation({
   args: { email: v.optional(v.string()) },
@@ -95,7 +97,11 @@ export const seed = internalMutation({
 
     const people: Record<string, Id<"users">> = {};
     for (const neighbor of NEIGHBORS) {
-      people[neighbor.key] = await addUser(ctx, neighbor);
+      people[neighbor.key] = await addUser(
+        ctx,
+        neighbor,
+        email?.toLowerCase() ?? "demo@example.com",
+      );
     }
     let you = people.ines;
     if (email) {
