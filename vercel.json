@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npx convex deploy --cmd 'npm run build'",
-  "ignoreCommand": "[ \"$VERCEL_ENV\" != production ]"
+  "buildCommand": "[ \"$VERCEL_ENV\" != preview ] && npx convex deploy --cmd 'npm run build'",
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
+  }
 }
