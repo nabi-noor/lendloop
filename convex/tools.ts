@@ -1,28 +1,40 @@
 import { ConvexError, v } from "convex/values";
-import { Id } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
 import { mutation, MutationCtx, query, QueryCtx } from "./_generated/server";
 import { firstName, requireUser } from "./lib/auth";
 import { assertDate } from "./lib/dates";
+import { cleanText, rating } from "./lib/ratings";
 import { category, condition } from "./lib/validators";
 import { enqueue } from "./outbox";
+import { attachPhotos, photoUrls } from "./photos";
 
 const details = {
   name: v.string(),
   category,
   condition,
   description: v.string(),
+  conditionNotes: v.optional(v.string()),
+  photos: v.optional(v.array(v.id("photos"))),
 };
 
-function clean<T extends { name: string; description: string }>(input: T): T {
+function clean(input: {
+  name: string;
+  description: string;
+  conditionNotes?: string;
+}) {
   const name = input.name.trim();
-  const description = input.description.trim();
   if (name.length < 2 || name.length > 80) {
     throw new ConvexError("Give the tool a name of 2 to 80 characters.");
   }
-  if (description.length > 500) {
-    throw new ConvexError("Keep the description under 500 characters.");
-  }
-  return { ...input, name, description };
+  return {
+    name,
+    description: cleanText(input.description, 500, "the description"),
+    conditionNotes: cleanText(
+      input.conditionNotes ?? "",
+      300,
+      "the condition notes",
+    ),
+  };
 }
 
 function approvedLoans(ctx: QueryCtx | MutationCtx, toolId: Id<"tools">) {
@@ -34,7 +46,7 @@ function approvedLoans(ctx: QueryCtx | MutationCtx, toolId: Id<"tools">) {
     .take(100);
 }
 
-/** The only tool query that works signed out. Name and category, nothing else. */
+/** The only tool query that works signed out. No names, photos or comments. */
 export const listPublic = query({
   args: {},
   handler: async (ctx) => {
@@ -43,9 +55,47 @@ export const listPublic = query({
       .withIndex("by_hidden", (q) => q.eq("hidden", false))
       .order("desc")
       .take(60);
-    return tools.map(({ name, category }) => ({ name, category }));
+    return tools.map((tool) => ({
+      name: tool.name,
+      category: tool.category,
+      rating: rating(tool.rating),
+    }));
   },
 });
+
+/** What a signed-in neighbor sees of a tool. */
+async function present(
+  ctx: QueryCtx,
+  tool: Doc<"tools">,
+  viewer: Doc<"users">,
+  today: string,
+) {
+  const [owner, loans] = await Promise.all([
+    ctx.db.get("users", tool.ownerId),
+    approvedLoans(ctx, tool._id),
+  ]);
+  const out = loans.find((loan) => loan.startDate <= today);
+  return {
+    _id: tool._id,
+    name: tool.name,
+    category: tool.category,
+    condition: tool.condition,
+    description: tool.description,
+    rating: rating(tool.rating),
+    ownerName: firstName(owner),
+    trustedLender: owner?.trustedLender ?? false,
+    isMine: tool.ownerId === viewer._id,
+    availability: !out
+      ? ("available" as const)
+      : out.endDate < today
+        ? ("overdue" as const)
+        : ("on-loan" as const),
+    // Dates only. Who has the tool is between them and the owner.
+    booked: loans
+      .map(({ startDate, endDate }) => ({ startDate, endDate }))
+      .sort((a, b) => a.startDate.localeCompare(b.startDate)),
+  };
+}
 
 export const browse = query({
   // The client passes its own date: reading the clock here would stop caching.
@@ -67,35 +117,32 @@ export const browse = query({
     )
       .order("desc")
       .take(100);
-
     return await Promise.all(
-      tools.map(async (tool) => {
-        const [owner, loans] = await Promise.all([
-          ctx.db.get("users", tool.ownerId),
-          approvedLoans(ctx, tool._id),
-        ]);
-        const out = loans.find((loan) => loan.startDate <= args.today);
-        return {
-          _id: tool._id,
-          name: tool.name,
-          category: tool.category,
-          condition: tool.condition,
-          description: tool.description,
-          ownerName: firstName(owner),
-          trustedLender: owner?.trustedLender ?? false,
-          isMine: tool.ownerId === user._id,
-          availability: !out
-            ? ("available" as const)
-            : out.endDate < args.today
-              ? ("overdue" as const)
-              : ("on-loan" as const),
-          // Dates only. Who has the tool is between them and the owner.
-          booked: loans
-            .map(({ startDate, endDate }) => ({ startDate, endDate }))
-            .sort((a, b) => a.startDate.localeCompare(b.startDate)),
-        };
-      }),
+      tools.map(async (tool) => ({
+        ...(await present(ctx, tool, user, args.today)),
+        cover: (await photoUrls(ctx, tool.photos?.slice(0, 1)))[0]?.url ?? null,
+      })),
     );
+  },
+});
+
+/** One tool's page. Null when it's missing or removed. */
+export const get = query({
+  // A plain string, so a mistyped address shows "not found" and not an error.
+  args: { toolId: v.string(), today: v.string() },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    assertDate(args.today);
+    const id = ctx.db.normalizeId("tools", args.toolId);
+    const tool = id && (await ctx.db.get("tools", id));
+    if (!tool || tool.hidden) return null;
+    const owner = await ctx.db.get("users", tool.ownerId);
+    return {
+      ...(await present(ctx, tool, user, args.today)),
+      conditionNotes: tool.conditionNotes ?? "",
+      photos: await photoUrls(ctx, tool.photos),
+      ownerRating: rating(owner?.asLender),
+    };
   },
 });
 
@@ -120,6 +167,9 @@ export const mine = query({
           category: tool.category,
           condition: tool.condition,
           description: tool.description,
+          conditionNotes: tool.conditionNotes ?? "",
+          photos: await photoUrls(ctx, tool.photos),
+          rating: rating(tool.rating),
           onLoan: loans.some((loan) => loan.startDate <= today),
           hasApprovedLoan: loans.length > 0,
         };
@@ -133,7 +183,9 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     return await ctx.db.insert("tools", {
+      ...args,
       ...clean(args),
+      photos: await attachPhotos(ctx, user, args.photos ?? []),
       ownerId: user._id,
       hidden: false,
     });
@@ -149,7 +201,16 @@ export const update = mutation({
     if (tool.ownerId !== user._id) {
       throw new ConvexError("You can only edit your own tools.");
     }
-    await ctx.db.patch("tools", toolId, clean(input));
+    await ctx.db.patch("tools", toolId, {
+      ...input,
+      ...clean(input),
+      photos: await attachPhotos(
+        ctx,
+        user,
+        input.photos ?? tool.photos ?? [],
+        tool.photos,
+      ),
+    });
   },
 });
 

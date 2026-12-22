@@ -1,6 +1,13 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { category, condition, eventType, loanStatus } from "./lib/validators";
+import { ratingTotals } from "./lib/ratings";
+import {
+  category,
+  condition,
+  eventType,
+  loanStatus,
+  returnCondition,
+} from "./lib/validators";
 
 export default defineSchema({
   users: defineTable({
@@ -10,6 +17,8 @@ export default defineSchema({
     email: v.string(),
     role: v.union(v.literal("user"), v.literal("admin")),
     trustedLender: v.boolean(),
+    asLender: v.optional(ratingTotals),
+    asBorrower: v.optional(ratingTotals),
   })
     .index("by_token", ["tokenIdentifier"])
     .index("by_email", ["email"]),
@@ -20,6 +29,10 @@ export default defineSchema({
     category,
     condition,
     description: v.string(),
+    // Scratches, quirks, missing parts: what a borrower should know.
+    conditionNotes: v.optional(v.string()),
+    photos: v.optional(v.array(v.id("photos"))),
+    rating: v.optional(ratingTotals),
     // Removed tools are hidden, not deleted, so past loans still make sense.
     hidden: v.boolean(),
   })
@@ -35,6 +48,9 @@ export default defineSchema({
     startDate: v.string(),
     endDate: v.string(),
     status: loanStatus,
+    // The listed condition when it was approved, so editing the listing later
+    // can't change what a return report is compared with.
+    handover: v.optional(v.object({ condition, notes: v.string() })),
     // First day a reminder is due. Set while approved, moved on after each send.
     nextReminderDate: v.optional(v.string()),
   })
@@ -42,6 +58,44 @@ export default defineSchema({
     .index("by_owner", ["ownerId"])
     .index("by_borrower", ["borrowerId"])
     .index("by_reminder_due", ["status", "nextReminderDate"]),
+
+  // An uploaded file and who uploaded it. Clients never see storage IDs.
+  photos: defineTable({
+    storageId: v.id("_storage"),
+    userId: v.id("users"),
+    attached: v.boolean(),
+  })
+    .index("by_storage", ["storageId"])
+    .index("by_user", ["userId", "attached"])
+    .index("by_attached", ["attached"]),
+
+  reports: defineTable({
+    loanId: v.id("loans"),
+    condition: returnCondition,
+    notes: v.string(),
+    photos: v.array(v.id("photos")),
+    // True for damage or missing parts until an admin settles it.
+    needsReview: v.boolean(),
+  })
+    .index("by_loan", ["loanId"])
+    .index("by_needs_review", ["needsReview"]),
+
+  // Borrowers rate the tool, owners rate the borrower.
+  reviews: defineTable({
+    loanId: v.id("loans"),
+    toolId: v.id("tools"),
+    about: v.union(v.literal("tool"), v.literal("borrower")),
+    authorId: v.id("users"),
+    // Whose rating it counts towards.
+    personId: v.id("users"),
+    stars: v.number(),
+    comment: v.string(),
+    hidden: v.boolean(),
+  })
+    .index("by_loan", ["loanId", "about"])
+    .index("by_tool", ["toolId", "about", "hidden"])
+    .index("by_person", ["personId", "about", "hidden"])
+    .index("by_hidden", ["hidden"]),
 
   // Written in the same transaction as the loan change, so no event is lost.
   // Holds references only: names and emails are looked up when sending.

@@ -16,6 +16,14 @@ export const condition = v.union(
   v.literal("well-used"),
 );
 
+/** How a tool came back, compared with how it went out. */
+export const returnCondition = v.union(
+  v.literal("as-lent"),
+  v.literal("worn"),
+  v.literal("damaged"),
+  v.literal("incomplete"),
+);
+
 export const loanStatus = v.union(
   v.literal("requested"),
   v.literal("approved"),

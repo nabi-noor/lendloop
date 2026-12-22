@@ -12,10 +12,10 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("visitors", () => {
-  test("see only a tool's name and category", async () => {
+  test("see only a tool's name, category and stars", async () => {
     const { t } = await setup();
     expect(await t.query(api.tools.listPublic, {})).toEqual([
-      { name: "Cordless drill", category: "power-tools" },
+      { name: "Cordless drill", category: "power-tools", rating: null },
     ]);
   });
 

@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { findUser, requireAdmin } from "./lib/auth";
+import { rating } from "./lib/ratings";
 
 /** Called after sign-in. Creates the user on first visit, always as "user". */
 export const ensure = mutation({
@@ -37,7 +38,14 @@ export const me = query({
     const user = await findUser(ctx);
     if (!user) return null;
     const { _id, name, role, trustedLender } = user;
-    return { _id, name, role, trustedLender };
+    return {
+      _id,
+      name,
+      role,
+      trustedLender,
+      lenderRating: rating(user.asLender),
+      borrowerRating: rating(user.asBorrower),
+    };
   },
 });
 
@@ -46,12 +54,14 @@ export const list = query({
   handler: async (ctx) => {
     await requireAdmin(ctx);
     const users = await ctx.db.query("users").order("desc").take(200);
-    return users.map(({ _id, name, email, role, trustedLender }) => ({
-      _id,
-      name,
-      email,
-      role,
-      trustedLender,
+    return users.map((user) => ({
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      trustedLender: user.trustedLender,
+      lenderRating: rating(user.asLender),
+      borrowerRating: rating(user.asBorrower),
     }));
   },
 });

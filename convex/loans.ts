@@ -4,7 +4,9 @@ import { Doc, Id } from "./_generated/dataModel";
 import { mutation, MutationCtx, query, QueryCtx } from "./_generated/server";
 import { firstName, requireAdmin, requireUser } from "./lib/auth";
 import { addDays, assertDate, occupied, overlaps, today } from "./lib/dates";
+import { rating } from "./lib/ratings";
 import { enqueue } from "./outbox";
+import { photoUrls } from "./photos";
 
 const MAX_LOAN_DAYS = 60;
 
@@ -100,8 +102,12 @@ export const approve = mutation({
     if (await hasConflict(ctx, loan)) {
       throw new ConvexError("The tool is already booked for those dates.");
     }
+    const tool = await ctx.db.get("tools", loan.toolId);
     await ctx.db.patch("loans", loanId, {
       status: "approved",
+      handover: tool
+        ? { condition: tool.condition, notes: tool.conditionNotes ?? "" }
+        : undefined,
       nextReminderDate: addDays(loan.endDate, 1),
     });
     await enqueue(ctx, "loan.approved", loanId, loan.borrowerId);
@@ -194,13 +200,45 @@ async function describe(
   viewer: Id<"users">,
 ) {
   const otherId = loan.ownerId === viewer ? loan.borrowerId : loan.ownerId;
-  const [tool, other, history] = await Promise.all([
+  const [tool, other, history, report, reviews] = await Promise.all([
     ctx.db.get("tools", loan.toolId),
     ctx.db.get("users", otherId),
     activity(ctx, loan._id),
+    ctx.db
+      .query("reports")
+      .withIndex("by_loan", (q) => q.eq("loanId", loan._id))
+      .unique(),
+    ctx.db
+      .query("reviews")
+      .withIndex("by_loan", (q) => q.eq("loanId", loan._id))
+      .take(2),
   ]);
+  const review = (byViewer: boolean) => {
+    const found = reviews.find(
+      ({ authorId }) => (authorId === viewer) === byViewer,
+    );
+    if (!found) return null;
+    return found.hidden
+      ? { stars: 0, comment: "", removed: true }
+      : { stars: found.stars, comment: found.comment, removed: false };
+  };
   return {
     _id: loan._id,
+    toolId: tool && !tool.hidden ? tool._id : null,
+    category: tool?.category ?? ("other" as const),
+    cover: (await photoUrls(ctx, tool?.photos?.slice(0, 1)))[0]?.url ?? null,
+    // Owners see how someone borrows, borrowers see how someone lends.
+    otherRating: rating(
+      loan.ownerId === viewer ? other?.asBorrower : other?.asLender,
+    ),
+    // Both sides see the same report, so the borrower knows what was said.
+    report: report && {
+      condition: report.condition,
+      notes: report.notes,
+      photos: await photoUrls(ctx, report.photos),
+    },
+    yourReview: review(true),
+    theirReview: review(false),
     toolName: tool?.name ?? "Removed tool",
     startDate: loan.startDate,
     endDate: loan.endDate,

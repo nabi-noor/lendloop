@@ -8,4 +8,10 @@ crons.interval(
   internal.outbox.sweep,
   {},
 );
+crons.daily(
+  "delete unused photos",
+  { hourUTC: 3, minuteUTC: 0 },
+  internal.photos.cleanUp,
+  {},
+);
 export default crons;
