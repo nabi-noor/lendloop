@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LendLoop architecture</title>
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--ink:#1d2a24;--mute:#5c6b63;--line:#d5dcd6;--acc:#1f6f4a;--soft:#e4f0e9;--warn:#8a4b08;--warnbg:#fdf0dc}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:32px 20px 64px}h1{margin:0;font-size:30px}h2{margin:44px 0 10px;font-size:21px}
+p{max-width:70ch}.mute{color:var(--mute)}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.scroll{overflow-x:auto}svg{min-width:520px;width:100%;display:block}table{border-collapse:collapse;width:100%;min-width:620px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--mute)}tr:last-child td{border:0}
+code{background:var(--soft);padding:1px 5px;border-radius:4px;font-size:.9em}ol li{margin:7px 0;max-width:75ch}
+.open{background:var(--warnbg);color:var(--warn);padding:1px 8px;border-radius:5px;font-size:13px;white-space:nowrap}
+svg text{font:14px system-ui,sans-serif;fill:var(--ink)}svg .t{font-weight:650;font-size:16px}svg .s{fill:var(--mute);font-size:13px}
+svg rect{fill:#fff;stroke:var(--acc);stroke-width:1.5}svg path{fill:none;stroke:var(--ink);stroke-width:1.5}
+</style></head><body><main>
+<h1>LendLoop architecture</h1>
+<p class="mute">How the app, Convex, Clerk and n8n work together, and why.</p>
+
+<h2>How the pieces connect</h2>
+<div class="card scroll"><svg viewBox="0 0 920 400" role="img" aria-label="Browser talks to Clerk and Convex. Convex sends signed webhooks to n8n. n8n reads overdue loans from Convex and writes reminder status back.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:#1d2a24;stroke:none"/></marker></defs>
+<rect x="20" y="40" width="210" height="100" rx="8"/><text class="t" x="36" y="70">Next.js app</text><text class="s" x="36" y="94">Public tool list</text><text class="s" x="36" y="114">Signed-in dashboard</text>
+<rect x="20" y="270" width="210" height="90" rx="8"/><text class="t" x="36" y="300">Clerk</text><text class="s" x="36" y="324">Sign-in, identity token</text>
+<rect x="370" y="40" width="210" height="320" rx="8"/><text class="t" x="386" y="70">Convex</text><text class="s" x="386" y="98">Queries and mutations</text><text class="s" x="386" y="118">All permission checks</text><text class="s" x="386" y="158">Outbox: events to send</text><text class="s" x="386" y="178">Retries with backoff</text><text class="s" x="386" y="270">Signed HTTP endpoints</text><text class="s" x="386" y="290">Overdue loans, write-back</text>
+<rect x="710" y="100" width="190" height="90" rx="8"/><text class="t" x="726" y="130">n8n workflow 1</text><text class="s" x="726" y="154">Request notification</text>
+<rect x="710" y="250" width="190" height="90" rx="8"/><text class="t" x="726" y="280">n8n workflow 2</text><text class="s" x="726" y="304">Daily overdue reminders</text>
+<path d="M230 90H366" marker-end="url(#a)" marker-start="url(#a)"/><text class="s" x="246" y="78">live data + token</text>
+<path d="M125 144V266" marker-end="url(#a)" marker-start="url(#a)"/><text class="s" x="136" y="210">sign in</text>
+<path d="M234 315H366" marker-end="url(#a)"/><text class="s" x="246" y="304">verifies token</text>
+<path d="M580 145H706" marker-end="url(#a)"/><text class="s" x="592" y="134">signed event</text>
+<path d="M706 280H584" marker-end="url(#a)"/><text class="s" x="592" y="269">fetch overdue</text>
+<path d="M706 318H584" marker-end="url(#a)"/><text class="s" x="592" y="338">write status</text>
+</svg></div>
+<p>An error workflow in n8n also catches failed runs and reports them to Convex, so failures appear in the admin view.</p>
+
+<h2>Data</h2>
+<div class="card scroll"><table><tr><th>Table</th><th>Holds</th><th>Why</th></tr>
+<tr><td><code>users</code></td><td>Clerk ID, name, email, role, trusted lender flag</td><td>Role lives in Convex, so the backend decides access</td></tr>
+<tr><td><code>tools</code></td><td>Owner, name, category, condition, description</td><td>Public query returns only name and category</td></tr>
+<tr><td><code>loans</code></td><td>Tool, borrower, owner, dates, status</td><td>Availability is worked out from loans, so it can't drift</td></tr>
+<tr><td><code>outbox</code></td><td>Event ID, type, attempts, state, last error</td><td>Saved with the loan change, so no event is lost</td></tr>
+<tr><td><code>reminders</code></td><td>Loan, reminder day, status</td><td>One per loan per day, so retries can't duplicate</td></tr></table></div>
+
+<h2>Loan lifecycle</h2>
+<p><code>requested</code> → <code>approved</code> → <code>returned</code>. A request can also end as <code>declined</code> or <code>cancelled</code>. Overdue is calculated: approved, with an end date in the past. Approving re-checks for overlapping dates in the same transaction, so a tool can't be double-booked.</p>
+
+<h2>Who can do what</h2>
+<div class="card scroll"><table><tr><th>Action</th><th>Visitor</th><th>User</th><th>Admin</th></tr>
+<tr><td>See tool names and categories</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>List a tool, request to borrow</td><td>No</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Edit or delete a listing</td><td>No</td><td>Own only</td><td>Can remove any</td></tr>
+<tr><td>Approve or decline</td><td>No</td><td>Own tools only</td><td>Own tools only</td></tr>
+<tr><td>See all loans, set Trusted Lender</td><td>No</td><td>No</td><td>Yes</td></tr></table></div>
+
+<h2>Integration security</h2>
+<ol><li>Each request carries a timestamp and an HMAC-SHA256 signature over the timestamp and body. The receiver rejects bad signatures and anything older than 5 minutes.</li>
+<li>Convex and n8n use a separate secret for each direction.</li>
+<li>Every event has an ID. A repeat of the same ID does nothing.</li>
+<li>Payloads carry only what the message needs: recipient, tool name, dates and status. No descriptions or other users' emails.</li>
+<li>Failed sends retry with growing delays, then are marked failed and shown to admins.</li></ol>
+
+<h2>Decisions</h2>
+<div class="card scroll"><table><tr><th>Topic</th><th>Decision</th></tr><tr><td>Convex</td><td>Runs locally in development and talks directly to n8n in Docker</td></tr><tr><td>Notifications</td><td>Real email, sent by n8n through Resend</td></tr><tr><td>Returns</td><td>Only the owner can mark a loan returned</td></tr><tr><td>Competing requests</td><td>All allowed. Approving one declines the overlapping ones and notifies those people</td></tr><tr><td>First admin</td><td>Created by a command, never through the app</td></tr><tr><td>Removing a tool</td><td>Hidden, with its history kept. Pending requests are declined. Owners can't remove a tool that's promised or on loan. Admins can, and the loan stays open until it's returned</td></tr></table></div>
+</main></body></html>
