@@ -46,3 +46,6 @@ next-env.d.ts
 
 # editor
 /.claude/
+
+# workflows with the hosted addresses filled in
+/n8n/cloud/

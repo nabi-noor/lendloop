@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "setup": "node scripts/setup.mjs",
+    "cloud": "node scripts/cloud.mjs",
     "n8n": "docker compose --env-file .env.local up -d",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
