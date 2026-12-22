@@ -1,0 +1,275 @@
+{
+  "id": "lendloopNotify01",
+  "name": "LendLoop: request notification",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-events",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "node-01",
+      "name": "Event from Convex",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "lendloop-events"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "raw",
+        "options": {}
+      },
+      "id": "node-02",
+      "name": "Read raw body",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $('Event from Convex').first().json.headers['x-lendloop-timestamp'] }}.{{ $json.raw }}",
+        "dataPropertyName": "expected",
+        "encoding": "hex"
+      },
+      "id": "node-03",
+      "name": "Compute signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "credentials": {
+        "crypto": {
+          "id": "lendloopVerify01",
+          "name": "LendLoop: verify Convex"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.expected }}",
+              "rightValue": "={{ $('Event from Convex').first().json.headers['x-lendloop-signature'] ?? 'missing' }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ Math.abs(Date.now() / 1000 - Number($('Event from Convex').first().json.headers['x-lendloop-timestamp'])) <= 300 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-04",
+      "name": "Signature valid and recent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "node-05",
+      "name": "Reject",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Names and tool titles are typed by people, so escape them before using them in HTML.\nconst escape = (text) => String(text).replace(/[&<>\"']/g, (c) => '&#' + c.charCodeAt(0) + ';');\nconst day = (date) => new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });\nconst email = (to, subject, name, lines) => ({\n  to,\n  // No line breaks in a subject.\n  subject: subject.replace(/\\s+/g, ' ').slice(0, 150),\n  text: ['Hi ' + name + ',', ...lines, $env.APP_URL + '/dashboard', 'LendLoop'].join('\\n\\n'),\n  html: '<div style=\"font-family:sans-serif;color:#1a2c3a;max-width:480px\">'\n    + ['Hi ' + name + ',', ...lines].map((line) => '<p>' + escape(line) + '</p>').join('')\n    + '<p><a href=\"' + $env.APP_URL + '/dashboard\" style=\"color:#24435c\">Open LendLoop</a></p></div>',\n});\n\nconst event = JSON.parse($('Read raw body').first().json.raw);\nconst { type, recipient, otherName, toolName, startDate, endDate } = event;\nconst dates = day(startDate) + ' to ' + day(endDate);\nconst messages = {\n  'loan.requested': [otherName + ' wants to borrow your ' + toolName, [otherName + ' asked to borrow your ' + toolName + ' from ' + dates + '.', 'Approve or decline the request in LendLoop.']],\n  'loan.approved': ['You can borrow the ' + toolName, [otherName + ' approved your request for the ' + toolName + ', ' + dates + '.', 'Their email address is now on the loan, so you can arrange the pickup.']],\n  'loan.declined': ['The ' + toolName + \" isn't available\", ['Your request for the ' + toolName + ', ' + dates + \", wasn't approved.\", 'Try other dates, or look for a similar tool.']],\n  'loan.cancelled': [otherName + ' no longer needs your ' + toolName, [otherName + ' cancelled the request for your ' + toolName + ', ' + dates + '.']],\n  'loan.returned': ['Your loan of the ' + toolName + ' is closed', [otherName + ' marked the ' + toolName + ' as returned. Thanks for bringing it back.']],\n  'loan.overdue': ['Please return the ' + toolName, ['The ' + toolName + ' was due back to ' + otherName + ' on ' + day(endDate) + '.', 'Please arrange to return it.']],\n};\nif (!messages[type]) throw new Error('Unknown event type');\nconst [subject, lines] = messages[type];\nreturn [{ json: { eventId: event.eventId, ...email(recipient.email, subject, recipient.name, lines) } }];"
+      },
+      "id": "node-06",
+      "name": "Write email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.RESEND_API_URL }}/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=lendloop-event-{{ $json.eventId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $env.EMAIL_FROM, to: [$json.to], subject: $json.subject, html: $json.html, text: $json.text }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "node-07",
+      "name": "Send with Resend",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        200
+      ],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "lendloopResend01",
+          "name": "LendLoop: Resend API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "node-08",
+      "name": "Confirm to Convex",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Event from Convex": {
+      "main": [
+        [
+          {
+            "node": "Read raw body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read raw body": {
+      "main": [
+        [
+          {
+            "node": "Compute signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute signature": {
+      "main": [
+        [
+          {
+            "node": "Signature valid and recent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature valid and recent?": {
+      "main": [
+        [
+          {
+            "node": "Write email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write email": {
+      "main": [
+        [
+          {
+            "node": "Send with Resend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send with Resend": {
+      "main": [
+        [
+          {
+            "node": "Confirm to Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "errorWorkflow": "lendloopErrors01"
+  }
+}

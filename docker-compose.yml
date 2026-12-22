@@ -1,0 +1,34 @@
+# Start with: npm run n8n
+# Secrets are not passed here. They live in n8n's encrypted credential store.
+services:
+  n8n:
+    image: n8nio/n8n:2.50.18
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      # Workflows read these four settings, so env access is switched on.
+      # None of them is a secret.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      CONVEX_SITE_URL: http://host.docker.internal:3211
+      RESEND_API_URL: ${RESEND_API_URL:-https://api.resend.com}
+      EMAIL_FROM: ${EMAIL_FROM:-LendLoop <onboarding@resend.dev>}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      GENERIC_TIMEZONE: ${TIMEZONE:-UTC}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      # Runs contain names and emails. Keep failed ones for a week, no others.
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5678/healthz/readiness"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+volumes:
+  n8n_data:
