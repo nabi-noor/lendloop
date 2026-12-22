@@ -11,6 +11,13 @@ A neighborhood tool-lending board. Neighbors list tools, ask to borrow them for 
 You need Node 22 or newer, Docker, a free [Clerk](https://clerk.com) account and a Gmail account. Convex runs on your machine, with no account needed.
 
 1. **Clerk:** create an app, then turn on the [Convex integration](https://dashboard.clerk.com/apps/setup/convex).
+   Then, under **Sessions**, customize the session token so Convex gets each person's email and name:
+   ```json
+   {
+     "email": "{{user.primary_email_address}}",
+     "name": "{{user.full_name}}"
+   }
+   ```
 2. **Gmail:** turn on 2-Step Verification, then create an [app password](https://myaccount.google.com/apppasswords).
 3. **Settings:** copy the example file and fill in the Clerk and Gmail values.
    ```bash

@@ -5,7 +5,11 @@ import { buttonClass } from "./ui";
 
 export function SignIn({ label = "Sign in" }: { label?: string }) {
   return (
-    <SignInButton mode="modal" forceRedirectUrl="/dashboard">
+    <SignInButton
+      mode="modal"
+      forceRedirectUrl="/dashboard"
+      signUpForceRedirectUrl="/dashboard"
+    >
       <button type="button" className={buttonClass("primary")}>
         {label}
       </button>
