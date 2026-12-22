@@ -1,5 +1,7 @@
 # LendLoop
 
+**Live app:** https://lendloop-navy.vercel.app
+
 Borrow what you need. Lend what you don't.
 
 A neighborhood tool-lending board. Neighbors list tools, ask to borrow them for a date range, and get emails about requests and overdue loans.
@@ -81,7 +83,7 @@ The website runs on Vercel, the backend on Convex Cloud and the workflows on n8n
    TIMEZONE=UTC
    ```
 3. Run `npm run cloud`. It creates separate signing secrets, saves the settings in Convex, and writes importable workflows to `n8n/cloud`.
-4. In n8n, create two Crypto credentials (one per signing secret) and an SMTP credential for Gmail. Import the three workflows, choose the credentials, and publish the error workflow first.
+4. In n8n, create two Crypto credentials (one per signing secret) and an SMTP credential for Gmail. Import the three workflows and publish the error workflow first. n8n's import screen drops workflow settings and can pick the wrong Crypto credential, so check each credential, then in the other two workflows' settings choose the error workflow, set the timezone, and turn off saving successful runs.
 5. Import the repo in Vercel with `CONVEX_DEPLOY_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`. `vercel.json` deploys Convex and the website together, for production only.
 
 ## Architecture
