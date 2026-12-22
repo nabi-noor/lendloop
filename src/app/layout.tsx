@@ -1,21 +1,12 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
-import { Barlow, Barlow_Condensed } from "next/font/google";
+import { Figtree } from "next/font/google";
 import { ConvexProvider } from "@/components/convex-provider";
 import { Header } from "@/components/header";
 import { Toaster } from "@/components/toast";
 import "./globals.css";
 
-const body = Barlow({
-  variable: "--font-body",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-});
-const heading = Barlow_Condensed({
-  variable: "--font-heading",
-  subsets: ["latin"],
-  weight: ["700"],
-});
+const body = Figtree({ variable: "--font-body", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "LendLoop",
@@ -24,12 +15,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${body.variable} ${heading.variable}`}>
+    <html lang="en" className={body.variable}>
       <body className="min-h-dvh font-sans antialiased">
         <ClerkProvider>
           <ConvexProvider>
             <Header />
-            <main className="mx-auto max-w-5xl px-4 pb-20 sm:px-6">
+            <main className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
               {children}
             </main>
             <Toaster />

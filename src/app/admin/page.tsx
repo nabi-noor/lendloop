@@ -1,14 +1,24 @@
 "use client";
 
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { type ReactNode, useState } from "react";
-import { RowsSkeleton } from "@/components/loading";
+import { CardsSkeleton, RowsSkeleton } from "@/components/loading";
 import { SignedIn } from "@/components/signed-in";
+import { RatingLabel, Stars } from "@/components/stars";
+import { PhotoStrip } from "@/components/tool-picture";
 import { ActionButton, Badge, buttonClass, Empty, Tabs } from "@/components/ui";
-import { dateRange, loanStatus, timeAgo } from "@/lib/format";
+import {
+  conditions,
+  dateRange,
+  loanStatus,
+  returnConditions,
+  timeAgo,
+} from "@/lib/format";
 import { api } from "../../../convex/_generated/api";
 
-type Tab = "loans" | "people" | "problems";
+type Tab = "reports" | "loans" | "people" | "reviews" | "problems";
+type Report = FunctionReturnType<typeof api.reports.listAll>["page"][number];
 
 function Table({ head, children }: { head: string[]; children: ReactNode }) {
   return (
@@ -28,6 +38,169 @@ function Table({ head, children }: { head: string[]; children: ReactNode }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+function More({ status, onClick }: { status: string; onClick: () => void }) {
+  if (status !== "CanLoadMore") return null;
+  return (
+    <button
+      type="button"
+      className={`mt-4 ${buttonClass("secondary")}`}
+      onClick={onClick}
+    >
+      Show more
+    </button>
+  );
+}
+
+function Person({ role, person }: { role: string; person: Report["owner"] }) {
+  return (
+    <p>
+      <span className="text-muted">{role}: </span>
+      {person ? (
+        <a
+          href={`mailto:${person.email}`}
+          className="font-semibold text-brand underline underline-offset-2"
+        >
+          {person.name}
+        </a>
+      ) : (
+        "Unknown"
+      )}
+    </p>
+  );
+}
+
+/** How the tool went out next to how it came back. */
+function ReportCard({ report }: { report: Report }) {
+  const settle = useMutation(api.reports.settle);
+  const { label, tone } = returnConditions[report.condition];
+  return (
+    <li className="panel p-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="text-xl">{report.toolName}</h2>
+          <p className="text-muted">
+            Lent {dateRange(report.startDate, report.endDate)}, reported{" "}
+            {timeAgo(report.at)}
+          </p>
+        </div>
+        {report.needsReview && (
+          <ActionButton
+            done="Report settled"
+            action={() => settle({ reportId: report._id })}
+          >
+            Mark as settled
+          </ActionButton>
+        )}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-6">
+        <Person role="Owner" person={report.owner} />
+        <Person role="Borrower" person={report.borrower} />
+      </div>
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <section className="space-y-2 rounded-xl bg-well p-4">
+          <h3 className="text-base">
+            {report.before
+              ? `Went out: ${conditions[report.before.condition].toLowerCase()}`
+              : "Condition before wasn't recorded"}
+          </h3>
+          {report.before?.notes && (
+            <p className="wrap-break-word">{report.before.notes}</p>
+          )}
+          <PhotoStrip photos={report.listingPhotos} label="Current listing" />
+        </section>
+        <section className="space-y-2 rounded-xl bg-well p-4">
+          <h3 className="flex flex-wrap items-center gap-2 text-base">
+            Came back: <Badge tone={tone}>{label}</Badge>
+          </h3>
+          {report.notes && <p className="wrap-break-word">{report.notes}</p>}
+          <PhotoStrip photos={report.photos} label="Return report" />
+        </section>
+      </div>
+    </li>
+  );
+}
+
+function Reports() {
+  const [openOnly, setOpenOnly] = useState(true);
+  const { results, status, loadMore } = usePaginatedQuery(
+    api.reports.listAll,
+    { open: openOnly },
+    { initialNumItems: 10 },
+  );
+  return (
+    <>
+      <label className="mb-5 flex w-fit cursor-pointer items-center gap-2 font-medium">
+        <input
+          type="checkbox"
+          checked={openOnly}
+          onChange={(event) => setOpenOnly(event.target.checked)}
+          className="size-5 accent-brand"
+        />
+        Only show problems that aren&apos;t settled
+      </label>
+      {status === "LoadingFirstPage" ? (
+        <CardsSkeleton />
+      ) : results.length === 0 ? (
+        <Empty>
+          {openOnly
+            ? "No open problems. Untick the box to see every report."
+            : "No return reports yet. Owners send one when a tool comes back."}
+        </Empty>
+      ) : (
+        <ul className="space-y-4">
+          {results.map((report) => (
+            <ReportCard key={report._id} report={report} />
+          ))}
+        </ul>
+      )}
+      <More status={status} onClick={() => loadMore(10)} />
+    </>
+  );
+}
+
+function Reviews() {
+  const { results, status, loadMore } = usePaginatedQuery(
+    api.reviews.listAll,
+    {},
+    { initialNumItems: 25 },
+  );
+  const remove = useMutation(api.reviews.remove);
+  if (status === "LoadingFirstPage") return <RowsSkeleton />;
+  if (results.length === 0) return <Empty>No reviews yet.</Empty>;
+  return (
+    <>
+      <ul className="panel divide-y divide-line">
+        {results.map((review) => (
+          <li
+            key={review._id}
+            className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"
+          >
+            <div className="min-w-0 flex-1 basis-64">
+              <p className="flex flex-wrap items-center gap-x-3">
+                <span className="font-semibold">{review.subject}</span>
+                <Stars value={review.stars} />
+                <span className="text-muted">by {review.authorName}</span>
+              </p>
+              {review.comment && (
+                <p className="wrap-break-word">{review.comment}</p>
+              )}
+            </div>
+            <ActionButton
+              variant="danger"
+              confirm="Remove this review? It stops counting, and can't be posted again."
+              done="Review removed"
+              action={() => remove({ reviewId: review._id })}
+            >
+              Remove
+            </ActionButton>
+          </li>
+        ))}
+      </ul>
+      <More status={status} onClick={() => loadMore(25)} />
+    </>
   );
 }
 
@@ -64,15 +237,7 @@ function Loans() {
           );
         })}
       </Table>
-      {status === "CanLoadMore" && (
-        <button
-          type="button"
-          className={`mt-4 ${buttonClass("secondary")}`}
-          onClick={() => loadMore(25)}
-        >
-          Show more
-        </button>
-      )}
+      <More status={status} onClick={() => loadMore(25)} />
     </>
   );
 }
@@ -82,12 +247,27 @@ function People() {
   const setTrusted = useMutation(api.users.setTrustedLender);
   if (!users) return <RowsSkeleton />;
   return (
-    <Table head={["Name", "Email", "Role", "Trusted Lender"]}>
+    <Table
+      head={[
+        "Name",
+        "Email",
+        "Role",
+        "As lender",
+        "As borrower",
+        "Trusted Lender",
+      ]}
+    >
       {users.map((user) => (
         <tr key={user._id}>
           <td className="font-semibold">{user.name}</td>
           <td>{user.email}</td>
           <td>{user.role === "admin" ? "Admin" : "User"}</td>
+          <td>
+            <RatingLabel rating={user.lenderRating} none="None yet" />
+          </td>
+          <td>
+            <RatingLabel rating={user.borrowerRating} none="None yet" />
+          </td>
           <td>
             <ActionButton
               variant="secondary"
@@ -197,29 +377,35 @@ function Problems() {
 }
 
 function Admin() {
-  const [tab, setTab] = useState<Tab>("loans");
+  const [tab, setTab] = useState<Tab>("reports");
   const me = useQuery(api.users.me);
+  const isAdmin = me?.role === "admin";
+  const open = useQuery(api.reports.openCount, isAdmin ? {} : "skip");
   if (!me) return <RowsSkeleton />;
   // Only for a friendlier page. Convex refuses these queries to non-admins.
-  if (me.role !== "admin") {
+  if (!isAdmin) {
     return <Empty>This page is for admins.</Empty>;
   }
   return (
     <>
-      <h1 className="pt-4 pb-4 font-display text-5xl">Admin</h1>
+      <h1 className="pt-8 pb-3 text-3xl">Admin</h1>
       <Tabs<Tab>
         label="Admin"
         active={tab}
         onChange={setTab}
         tabs={[
-          { id: "loans", label: "All loans" },
+          { id: "reports", label: "Return reports", count: open },
+          { id: "loans", label: "Loans" },
           { id: "people", label: "People" },
+          { id: "reviews", label: "Reviews" },
           { id: "problems", label: "Failed automations" },
         ]}
       />
       <div role="tabpanel" className="pt-6">
+        {tab === "reports" && <Reports />}
         {tab === "loans" && <Loans />}
         {tab === "people" && <People />}
+        {tab === "reviews" && <Reviews />}
         {tab === "problems" && <Problems />}
       </div>
     </>

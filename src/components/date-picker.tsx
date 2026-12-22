@@ -70,7 +70,7 @@ export function DatePicker({
               aria-label={label}
               disabled={off}
               onClick={() => setPage(page + step)}
-              className="size-10 rounded-lg text-lg hover:bg-line/60 disabled:opacity-40"
+              className="size-10 rounded-lg text-lg hover:bg-well disabled:opacity-40"
             >
               {sign}
             </button>
@@ -103,12 +103,12 @@ export function DatePicker({
               onFocus={() => setHovered(day)}
               className={`h-10 rounded-md font-medium transition-colors ${
                 chosen
-                  ? "bg-tool text-tool-ink"
+                  ? "bg-brand text-white"
                   : taken
-                    ? "bg-well text-muted line-through decoration-late decoration-2"
+                    ? "bg-well text-muted line-through"
                     : past
-                      ? "text-line"
-                      : "bg-line/30 hover:bg-line"
+                      ? "text-line-strong"
+                      : "bg-brand-soft text-brand-deep hover:bg-brand/25"
               }`}
             >
               {Number(day.slice(8))}
@@ -120,7 +120,7 @@ export function DatePicker({
         {!value
           ? "Choose your first day."
           : choosingEnd
-            ? `From ${dateRange(value.startDate, value.startDate)}. Choose the last day, or send for one day.`
+            ? `From ${dateRange(value.startDate, value.startDate)}. Choose the last day, or keep it to one day.`
             : dateRange(value.startDate, value.endDate)}
       </p>
     </div>

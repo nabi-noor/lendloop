@@ -4,7 +4,7 @@
 
 Borrow what you need. Lend what you don't.
 
-A neighborhood tool-lending board. Neighbors list tools, ask to borrow them for a date range, and get emails about requests and overdue loans.
+A neighborhood tool-lending board. Neighbors list tools with photos and their condition, ask to borrow them for a date range, and get emails about requests and overdue loans. When a tool comes back, its owner reports the condition and both sides rate each other.
 
 **Stack:** Next.js (App Router), TypeScript, Clerk, Convex, n8n (Docker), Gmail, Tailwind CSS, Motion.
 
@@ -51,7 +51,7 @@ Mail to the demo neighbors goes to tagged versions of your own address, like `yo
 n8n's editor is at http://localhost:5678. To see the overdue reminder without waiting for 9:00, open "LendLoop: overdue reminders" and choose **Execute workflow**.
 
 ```bash
-npm test             # permissions, booking conflicts, signatures, retries, reminders
+npm test             # permissions, bookings, photos, return reports, ratings, signatures, retries, reminders
 npm run typecheck
 npm run lint
 ```
@@ -104,7 +104,7 @@ flowchart LR
 
 There's a longer version in [docs/architecture.html](docs/architecture.html).
 
-- **`convex/`** holds all the rules. `tools.ts` and `loans.ts` are the app, `outbox.ts` sends events, `reminders.ts` and `http.ts` serve n8n.
+- **`convex/`** holds all the rules. `tools.ts` and `loans.ts` are the app, `photos.ts`, `reports.ts` and `reviews.ts` cover condition and trust, `outbox.ts` sends events, `reminders.ts` and `http.ts` serve n8n.
 - **`n8n/workflows/`** has the exported workflows. They contain credential names, never values.
 - **`src/`** is the interface. It hides buttons people can't use, but never decides access.
 
@@ -116,6 +116,12 @@ There's a longer version in [docs/architecture.html](docs/architecture.html).
 
 **No duplicates.** Convex keeps one reminder per loan per day and ignores repeated write-backs. The notification workflow remembers which events it has emailed, so if its reply to Convex gets lost, the retry isn't emailed again. Reminders go out one at a time and each result is saved before the next, so retrying one never repeats another. Gmail has no idempotency keys, which leaves a small gap: a crash right after Gmail accepts an email, but before that is recorded, can send it twice.
 
+**Condition and return reports.** Approving a loan saves the listed condition with it, so editing the listing later can't change the comparison. Once the tool is back, the owner can file one report with a condition, notes and photos. Damage and missing parts go to an admin queue that shows before and after together, until an admin settles them.
+
+**Ratings.** Each side can rate once per loan, after the return: borrowers rate the tool, owners rate the borrower. Totals are updated in the same transaction as the review, so lists don't have to read every review. An admin can hide a review, which also takes it out of the totals.
+
+**Photos** go straight from the browser to Convex storage. Files that are uploaded but never used are deleted daily.
+
 **No silent failures.** Failed messages, failed reminders and n8n workflow errors all show on the admin page.
 
 ## Security
@@ -123,11 +129,14 @@ There's a longer version in [docs/architecture.html](docs/architecture.html).
 - **Access rules live in Convex.** Each function finds the user from the verified token and checks ownership or role. New users are always `user`; admins are made from the command line, because no public function can change a role.
 - **Signed both ways.** Requests carry an HMAC-SHA256 signature over the timestamp and the exact body. Anything unsigned, changed or older than five minutes gets a 401. Each direction has its own secret.
 - **Secrets** stay in `.env.local` (ignored by Git), Convex settings and n8n's encrypted credentials. n8n's container only gets settings that aren't secret.
+- **Uploads** need a signed-in user, must be JPEGs under 3 MB, and can only be attached by the person who uploaded them. The file type is the one the browser declares, and it is what the file is served as.
 - **Untrusted text** is escaped before it goes into an email.
 
 ## Data minimization
 
-- The public page gets tool names and categories. The query returns nothing else.
+- The public page gets tool names, categories and average stars. Photos, comments and people need a sign-in.
+- Photos are redrawn in the browser before upload, which removes the location phones save in them.
+- Return reports are visible to the owner, the borrower and admins. What lenders said about a borrower is visible to owners they asked. Photo links are long and unguessable, but anyone given one can open it.
 - Signed-in neighbors see an owner's first name. Email addresses are shared between the two sides of a loan, and only while it's approved.
 - The outbox stores references, not names or emails. Those are looked up when sending.
 - Events to n8n carry one recipient, the other person's first name, the tool and the dates.
@@ -138,6 +147,7 @@ There's a longer version in [docs/architecture.html](docs/architecture.html).
 
 - **Returns:** only the owner can mark a tool returned, so a borrower can't stop their own reminders.
 - **Removing a tool** hides it, which keeps loan history readable. Owners can't remove a tool that's promised or on loan. Admins can, and the loan stays open until it's returned.
+- **Return reports** are optional, and can't be edited once sent. The borrower can read them, so nobody is reported behind their back.
 - **Dates** are calendar days. Overdue is judged in UTC, so near midnight a loan can turn overdue a few hours early or late locally.
 
 ## What I would change for production
@@ -148,4 +158,6 @@ There's a longer version in [docs/architecture.html](docs/architecture.html).
 - **Scale:** paginate the tool and loan lists, and page through overdue loans. A run handles 100 today and reports an error if there are more.
 - **Email:** a transactional email provider with a verified domain and idempotency keys instead of Gmail, which has daily sending limits. Also handling of bounces, and notification preferences.
 - **Operations:** alerts when an automation fails instead of relying on an admin to look, an audit log of admin actions, planned secret rotation, and end-to-end tests in CI.
+- **Photos:** remove metadata on the server too, and scan uploads for abuse.
+- **Disputes:** a way for the borrower to answer a return report.
 - **Privacy:** account deletion and export, and a retention period for old loans.

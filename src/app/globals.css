@@ -2,36 +2,41 @@
 
 @theme inline {
   --font-sans: var(--font-body);
-  --font-display: var(--font-heading);
-  --color-wall: #24435c;
-  --color-panel: #2f546f;
-  --color-well: #1a3448;
-  --color-ink: #ffffff;
-  --color-muted: #cfe0ec;
-  --color-line: #5b83a0;
-  --color-tool: #ffc83d;
-  --color-tool-bright: #ffd970;
-  --color-tool-ink: #1a2c3a;
-  --color-ok: #b9ecd0;
-  --color-ok-ink: #0b3a26;
-  --color-wait: #ffe7ae;
-  --color-wait-ink: #4a3200;
-  --color-late: #ffb4a0;
-  --color-late-ink: #4a1206;
+  --color-paper: #ffffff;
+  --color-well: #f1f5f2;
+  --color-ink: #17211b;
+  --color-muted: #55635a;
+  --color-line: #d9e1db;
+  --color-line-strong: #87958c;
+  --color-brand: #17603a;
+  --color-brand-deep: #0e4628;
+  --color-brand-soft: #e1f0e7;
+  --color-star: #d97a00;
+  --color-ok: #dcf1e4;
+  --color-ok-ink: #0d4a2a;
+  --color-wait: #fdeecb;
+  --color-wait-ink: #6a4300;
+  --color-late: #fde3dd;
+  --color-late-ink: #9a2512;
 }
 
 @layer base {
   html {
-    background: var(--color-wall);
-    color-scheme: dark;
+    background: var(--color-paper);
+    color-scheme: light;
   }
   body {
     color: var(--color-ink);
-    /* The pegboard */
-    background: radial-gradient(#1a3448 2.6px, transparent 3px) 0 0 / 26px 26px;
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
   }
   :focus-visible {
-    outline: 3px solid var(--color-tool);
+    outline: 3px solid var(--color-brand);
     outline-offset: 2px;
   }
   button:not(:disabled) {
@@ -41,47 +46,23 @@
 
 @layer components {
   .field {
-    @apply mt-1 block w-full rounded-lg border border-line bg-well px-3 py-2 text-base text-ink transition-colors;
+    @apply mt-1.5 block w-full rounded-lg border border-line-strong bg-paper px-3 py-2.5 text-base text-ink transition-colors placeholder:text-muted;
+  }
+  select.field {
+    appearance: none;
+    padding-right: 2.5rem;
+    background: var(--color-paper)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%2355635a' stroke-width='2'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E")
+      right 0.9rem center / 0.75rem no-repeat;
   }
   .field[aria-invalid="true"] {
-    @apply border-late;
+    @apply border-late-ink;
   }
   .panel {
-    @apply rounded-xl border border-line bg-panel;
+    @apply rounded-2xl border border-line bg-paper;
   }
   .skeleton {
-    @apply animate-pulse rounded bg-line/70;
-  }
-}
-
-/* A tool hangs from its hook, so it turns around the top edge. */
-.tool-shape {
-  color: var(--color-tool);
-  stroke: transparent;
-  stroke-width: 1;
-  transform-origin: 50% 0;
-  transition:
-    color 0.8s,
-    stroke 0.8s;
-}
-.tool-shape[data-out="true"] {
-  color: transparent;
-  stroke: var(--color-muted);
-  stroke-dasharray: 3 2;
-}
-.tool:hover .tool-shape {
-  animation: swing 0.9s ease-in-out;
-}
-
-@keyframes swing {
-  25% {
-    transform: rotate(9deg);
-  }
-  60% {
-    transform: rotate(-6deg);
-  }
-  85% {
-    transform: rotate(3deg);
+    @apply animate-pulse rounded-lg bg-well;
   }
 }
 
@@ -97,7 +78,7 @@ dialog {
   }
 }
 dialog::backdrop {
-  background: rgb(10 24 35 / 0.7);
+  background: rgb(15 30 21 / 0.5);
 }
 
 @media (prefers-reduced-motion: reduce) {

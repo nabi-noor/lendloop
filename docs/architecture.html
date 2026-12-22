@@ -38,6 +38,9 @@ svg rect{fill:#fff;stroke:var(--acc);stroke-width:1.5}svg path{fill:none;stroke:
 <tr><td><code>users</code></td><td>Clerk ID, name, email, role, trusted lender flag</td><td>Role lives in Convex, so the backend decides access</td></tr>
 <tr><td><code>tools</code></td><td>Owner, name, category, condition, description</td><td>Public query returns only name and category</td></tr>
 <tr><td><code>loans</code></td><td>Tool, borrower, owner, dates, status</td><td>Availability is worked out from loans, so it can't drift</td></tr>
+<tr><td><code>photos</code></td><td>Stored file, uploader, whether it's in use</td><td>Only the uploader can attach a photo. Unused ones are deleted daily</td></tr>
+<tr><td><code>reports</code></td><td>Loan, condition on return, notes, photos, needs review</td><td>One per loan, never edited. Damage waits for an admin</td></tr>
+<tr><td><code>reviews</code></td><td>Loan, about the tool or the borrower, stars, comment</td><td>One per side per loan, only after the return</td></tr>
 <tr><td><code>outbox</code></td><td>Event ID, type, attempts, state, last error</td><td>Saved with the loan change, so no event is lost</td></tr>
 <tr><td><code>reminders</code></td><td>Loan, reminder day, status</td><td>One per loan per day, so retries can't duplicate</td></tr></table></div>
 
@@ -46,10 +49,14 @@ svg rect{fill:#fff;stroke:var(--acc);stroke-width:1.5}svg path{fill:none;stroke:
 
 <h2>Who can do what</h2>
 <div class="card scroll"><table><tr><th>Action</th><th>Visitor</th><th>User</th><th>Admin</th></tr>
-<tr><td>See tool names and categories</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>See tool names, categories and stars</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
 <tr><td>List a tool, request to borrow</td><td>No</td><td>Yes</td><td>Yes</td></tr>
 <tr><td>Edit or delete a listing</td><td>No</td><td>Own only</td><td>Can remove any</td></tr>
 <tr><td>Approve or decline</td><td>No</td><td>Own tools only</td><td>Own tools only</td></tr>
+<tr><td>Report a return</td><td>No</td><td>Own tools only</td><td>Own tools only</td></tr>
+<tr><td>Read a return report</td><td>No</td><td>Owner and borrower of that loan</td><td>Yes</td></tr>
+<tr><td>Rate</td><td>No</td><td>Own loans, once returned</td><td>Own loans, once returned</td></tr>
+<tr><td>Settle damage reports, remove reviews</td><td>No</td><td>No</td><td>Yes</td></tr>
 <tr><td>See all loans, set Trusted Lender</td><td>No</td><td>No</td><td>Yes</td></tr></table></div>
 
 <h2>Integration security</h2>

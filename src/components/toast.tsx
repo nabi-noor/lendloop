@@ -44,7 +44,7 @@ export function Toaster() {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="rounded-lg bg-ok px-4 py-2.5 font-semibold text-ok-ink"
+            className="rounded-full bg-ink px-5 py-2.5 font-semibold text-white"
           >
             {item.message}
           </motion.p>

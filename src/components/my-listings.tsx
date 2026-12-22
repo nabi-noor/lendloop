@@ -2,19 +2,24 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import Link from "next/link";
 import { useState } from "react";
 import {
   categories,
   type Category,
   type Condition,
+  conditionDetails,
   conditions,
   localToday,
 } from "@/lib/format";
 import { api } from "../../convex/_generated/api";
 import { AnimatePresence, motion } from "motion/react";
-import { RowsSkeleton } from "./loading";
+import { CardsSkeleton } from "./loading";
 import { toast } from "./toast";
-import { ToolShape } from "./tool-shape";
+import { ConditionChoice } from "./condition-choice";
+import { PhotoPicker, usePhotos } from "./photo-picker";
+import { RatingLabel } from "./stars";
+import { ToolPicture } from "./tool-picture";
 import {
   ActionButton,
   BusyLabel,
@@ -24,6 +29,7 @@ import {
   Empty,
   ErrorNote,
   Field,
+  FieldError,
   useAction,
 } from "./ui";
 
@@ -31,11 +37,19 @@ type Listing = FunctionReturnType<typeof api.tools.mine>[number];
 
 const NAME = { min: 2, max: 80 };
 const DESCRIPTION_MAX = 500;
+const NOTES_MAX = 300;
+
+const conditionOptions = Object.entries(conditions).map(([id, label]) => ({
+  id: id as Condition,
+  label,
+  detail: conditionDetails[id as Condition],
+}));
 
 type Draft = {
   name: string;
   category: Category | "";
   condition: Condition;
+  conditionNotes: string;
   description: string;
 };
 type Errors = Partial<Record<keyof Draft, string>>;
@@ -50,9 +64,15 @@ function check(draft: Draft): Errors {
     errors.name = `Keep it to ${NAME.max} characters. This is ${name.length}.`;
   }
   if (!draft.category) errors.category = "Choose a category.";
-  const extra = draft.description.trim().length - DESCRIPTION_MAX;
-  if (extra > 0) {
-    errors.description = `Too long by ${extra} character${extra === 1 ? "" : "s"}.`;
+  const limits = {
+    conditionNotes: NOTES_MAX,
+    description: DESCRIPTION_MAX,
+  } as const;
+  for (const key of ["conditionNotes", "description"] as const) {
+    const extra = draft[key].trim().length - limits[key];
+    if (extra > 0) {
+      errors[key] = `Too long by ${extra} character${extra === 1 ? "" : "s"}.`;
+    }
   }
   return errors;
 }
@@ -71,8 +91,11 @@ function ToolDialog({
     name: tool?.name ?? "",
     category: tool?.category ?? "",
     condition: tool?.condition ?? "good",
+    conditionNotes: tool?.conditionNotes ?? "",
     description: tool?.description ?? "",
   });
+  const photos = usePhotos(tool?.photos);
+  const [waiting, setWaiting] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const change = (part: Partial<Draft>) => {
     setDraft({ ...draft, ...part });
@@ -101,15 +124,26 @@ function ToolDialog({
             (form.elements.namedItem(firstError ?? "") as HTMLElement)?.focus();
             return;
           }
-          const input = { ...draft, category: draft.category };
+          setWaiting(photos.uploading);
+          if (photos.uploading) return;
+          const input = {
+            ...draft,
+            category: draft.category,
+            photos: photos.ids,
+          };
           const saved = await run(() =>
             tool ? update({ toolId: tool._id, ...input }) : create(input),
           );
           if (!saved) return;
           onClose();
-          toast(tool ? "Changes saved" : `${draft.name.trim()} is on the wall`);
+          toast(tool ? "Changes saved" : `${draft.name.trim()} is listed`);
         }}
       >
+        <PhotoPicker
+          photos={photos}
+          label="Photos"
+          hint="Up to 5. Show any wear."
+        />
         <Field label="Name" error={errors.name}>
           {(props) => (
             <input
@@ -121,47 +155,51 @@ function ToolDialog({
             />
           )}
         </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Category" error={errors.category}>
-            {(props) => (
-              <select
-                {...props}
-                name="category"
-                value={draft.category}
-                onChange={(event) =>
-                  change({ category: event.target.value as Category })
-                }
-              >
-                <option value="" disabled>
-                  Choose one
+        <Field label="Category" error={errors.category}>
+          {(props) => (
+            <select
+              {...props}
+              name="category"
+              value={draft.category}
+              onChange={(event) =>
+                change({ category: event.target.value as Category })
+              }
+            >
+              <option value="" disabled>
+                Choose one
+              </option>
+              {Object.entries(categories).map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
                 </option>
-                {Object.entries(categories).map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <Field label="Condition" error={errors.condition}>
-            {(props) => (
-              <select
-                {...props}
-                name="condition"
-                value={draft.condition}
-                onChange={(event) =>
-                  change({ condition: event.target.value as Condition })
-                }
-              >
-                {Object.entries(conditions).map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        </div>
+              ))}
+            </select>
+          )}
+        </Field>
+        <ConditionChoice
+          legend="Condition"
+          options={conditionOptions}
+          value={draft.condition}
+          onChange={(condition) => change({ condition })}
+        />
+        <Field
+          label="Scratches, quirks or missing parts"
+          hint="(optional)"
+          error={errors.conditionNotes}
+        >
+          {(props) => (
+            <textarea
+              {...props}
+              name="conditionNotes"
+              rows={2}
+              placeholder="One battery runs down quickly"
+              value={draft.conditionNotes}
+              onChange={(event) =>
+                change({ conditionNotes: event.target.value })
+              }
+            />
+          )}
+        </Field>
         <Field label="Description" hint="(optional)" error={errors.description}>
           {(props) => (
             <textarea
@@ -173,6 +211,11 @@ function ToolDialog({
             />
           )}
         </Field>
+        <FieldError>
+          {waiting && photos.uploading
+            ? "Wait for the photos to finish uploading."
+            : undefined}
+        </FieldError>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex justify-end gap-2">
           <button
@@ -180,7 +223,7 @@ function ToolDialog({
             className={buttonClass("secondary")}
             onClick={onClose}
           >
-            Close
+            Cancel
           </button>
           <button className={buttonClass()} disabled={busy}>
             <BusyLabel busy={busy}>
@@ -198,7 +241,7 @@ export function MyListings() {
   const remove = useMutation(api.tools.remove);
   const [editing, setEditing] = useState<Listing | "new" | null>(null);
 
-  if (tools === undefined) return <RowsSkeleton />;
+  if (tools === undefined) return <CardsSkeleton />;
   return (
     <>
       <button
@@ -209,61 +252,65 @@ export function MyListings() {
         List a tool
       </button>
       {tools.length === 0 ? (
-        <Empty>You haven&apos;t listed anything yet.</Empty>
+        <Empty>
+          You haven&apos;t listed anything yet. That ladder in the garage
+          counts.
+        </Empty>
       ) : (
-        <ul className="panel divide-y divide-line overflow-hidden">
+        <ul className="grid gap-4 md:grid-cols-2">
           <AnimatePresence initial={false}>
             {tools.map((tool) => (
               <motion.li
                 key={tool._id}
                 layout="position"
-                initial={{ opacity: 0, x: -24 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 40 }}
-                className="tool flex flex-wrap items-center justify-between gap-4 p-5"
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                className="panel flex gap-4 p-4"
               >
-                <ToolShape
+                <ToolPicture
                   name={tool.name}
                   category={tool.category}
-                  out={tool.onLoan}
-                  className="size-14"
+                  photo={tool.photos[0]?.url}
+                  className="size-28 shrink-0 rounded-xl"
                 />
                 <div className="min-w-0 flex-1">
-                  <h2 className="font-display text-2xl">
-                    {tool.name}{" "}
-                    {tool.onLoan ? (
-                      <Badge tone="amber" className="ml-1 font-sans">
-                        On loan
-                      </Badge>
-                    ) : (
-                      tool.hasApprovedLoan && (
-                        <Badge tone="green" className="ml-1 font-sans">
-                          Booked
-                        </Badge>
-                      )
-                    )}
+                  <h2 className="text-lg leading-snug wrap-break-word">
+                    <Link
+                      href={`/tools/${tool._id}`}
+                      className="hover:underline"
+                    >
+                      {tool.name}
+                    </Link>
                   </h2>
                   <p className="text-muted">
-                    {categories[tool.category]},{" "}
-                    {conditions[tool.condition].toLowerCase()}
+                    {conditions[tool.condition]} condition
                   </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={buttonClass("secondary")}
-                    onClick={() => setEditing(tool)}
-                  >
-                    Edit
-                  </button>
-                  <ActionButton
-                    variant="danger"
-                    confirm={`Remove ${tool.name}? Waiting requests will be declined.`}
-                    done={`${tool.name} is off the wall`}
-                    action={() => remove({ toolId: tool._id })}
-                  >
-                    Remove
-                  </ActionButton>
+                  <p className="flex flex-wrap items-center gap-x-3">
+                    <RatingLabel rating={tool.rating} />
+                    {tool.onLoan ? (
+                      <Badge tone="amber">On loan</Badge>
+                    ) : (
+                      tool.hasApprovedLoan && <Badge tone="green">Booked</Badge>
+                    )}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className={buttonClass("secondary")}
+                      onClick={() => setEditing(tool)}
+                    >
+                      Edit
+                    </button>
+                    <ActionButton
+                      variant="danger"
+                      confirm={`Remove ${tool.name}? Waiting requests will be declined.`}
+                      done={`${tool.name} was removed`}
+                      action={() => remove({ toolId: tool._id })}
+                    >
+                      Remove
+                    </ActionButton>
+                  </div>
                 </div>
               </motion.li>
             ))}

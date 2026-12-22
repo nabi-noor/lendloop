@@ -15,6 +15,36 @@ export const categories: Record<Category, string> = {
   other: "Other",
 };
 
+export type ReturnCondition = Doc<"reports">["condition"];
+
+export const returnConditions: Record<
+  ReturnCondition,
+  { label: string; detail: string; tone: Tone }
+> = {
+  "as-lent": {
+    label: "Same as I lent it",
+    detail: "Nothing to report",
+    tone: "green",
+  },
+  worn: { label: "A bit more worn", detail: "Works fine", tone: "plain" },
+  damaged: {
+    label: "Damaged",
+    detail: "Broken, or doesn't work as before",
+    tone: "red",
+  },
+  incomplete: {
+    label: "Parts missing",
+    detail: "Something didn't come back",
+    tone: "red",
+  },
+};
+
+export const conditionDetails: Record<Condition, string> = {
+  "like-new": "No visible wear",
+  good: "Light wear, works perfectly",
+  "well-used": "Clear wear, still does the job",
+};
+
 export const conditions: Record<Condition, string> = {
   "like-new": "Like new",
   good: "Good",

@@ -1,12 +1,17 @@
 "use client";
 
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { dateRange, loanStatus, timeAgo } from "@/lib/format";
+import Link from "next/link";
+import { useState } from "react";
+import { dateRange, loanStatus, returnConditions, timeAgo } from "@/lib/format";
 import { api } from "../../convex/_generated/api";
 import { AnimatePresence, motion } from "motion/react";
 import { CardsSkeleton } from "./loading";
-import { ActionButton, Badge, Empty } from "./ui";
+import { ReportDialog } from "./report-dialog";
+import { RateDialog, RatingLabel, ReviewList, Stars } from "./stars";
+import { PhotoStrip, ToolPicture } from "./tool-picture";
+import { ActionButton, Badge, buttonClass, Dialog, Empty } from "./ui";
 
 type Loan = FunctionReturnType<typeof api.loans.incoming>[number];
 
@@ -32,7 +37,7 @@ function StateMark({ state }: { state: string }) {
     return (
       <span
         aria-hidden="true"
-        className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-tool border-r-transparent"
+        className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-brand border-r-transparent"
       />
     );
   }
@@ -52,6 +57,71 @@ function StateMark({ state }: { state: string }) {
   );
 }
 
+function Report({ report }: { report: NonNullable<Loan["report"]> }) {
+  const { label, tone } = returnConditions[report.condition];
+  return (
+    <div className="space-y-2 rounded-xl bg-well p-4">
+      <h3 className="flex flex-wrap items-center gap-2 text-base">
+        Return report <Badge tone={tone}>{label}</Badge>
+      </h3>
+      {report.notes && <p className="wrap-break-word">{report.notes}</p>}
+      <PhotoStrip photos={report.photos} label="Return report" />
+    </div>
+  );
+}
+
+function Said({
+  who,
+  review,
+}: {
+  who: string;
+  review: NonNullable<Loan["yourReview"]>;
+}) {
+  return (
+    <div>
+      <p className="flex flex-wrap items-center gap-x-2">
+        <span className="font-semibold">{who}</span>
+        {review.removed ? (
+          <span className="text-muted">Removed by an admin</span>
+        ) : (
+          <Stars value={review.stars} />
+        )}
+      </p>
+      {review.comment && <p className="wrap-break-word">{review.comment}</p>}
+    </div>
+  );
+}
+
+function BorrowerReviews({
+  loanId,
+  name,
+  onClose,
+}: {
+  loanId: Loan["_id"];
+  name: string;
+  onClose: () => void;
+}) {
+  const reviews = useQuery(api.reviews.forBorrower, { loanId });
+  return (
+    <Dialog title={`${name} as a borrower`} onClose={onClose}>
+      {reviews ? (
+        <ReviewList reviews={reviews} />
+      ) : (
+        <div className="skeleton my-4 h-24" />
+      )}
+      <div className="flex justify-end">
+        <button
+          type="button"
+          className={buttonClass("secondary")}
+          onClick={onClose}
+        >
+          Close
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
 function LoanCard({
   loan,
   side,
@@ -68,39 +138,80 @@ function LoanCard({
   const status = loanStatus(loan);
   const loanId = loan._id;
 
+  const [dialog, setDialog] = useState<"report" | "rate" | "reviews" | null>(
+    null,
+  );
+  const name = loan.otherName;
+
   return (
     <motion.li
       layout="position"
-      initial={{ opacity: 0, y: 24 }}
+      initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index, 8) * 0.06 }}
+      transition={{ delay: Math.min(index, 8) * 0.05 }}
       className="panel p-5"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="font-display text-2xl">{loan.toolName}</h2>
+      <div className="flex gap-4">
+        <ToolPicture
+          name={loan.toolName}
+          category={loan.category}
+          photo={loan.cover}
+          className="size-20 shrink-0 rounded-xl"
+        />
+        <div className="min-w-0 flex-1">
+          <motion.span
+            key={status.label}
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className="float-right ml-2"
+          >
+            <Badge tone={status.tone}>{status.label}</Badge>
+          </motion.span>
+          <h2 className="text-lg leading-snug wrap-break-word">
+            {loan.toolId ? (
+              <Link href={`/tools/${loan.toolId}`} className="hover:underline">
+                {loan.toolName}
+              </Link>
+            ) : (
+              loan.toolName
+            )}
+          </h2>
           <p className="text-muted">
-            {side === "owner"
-              ? `For ${loan.otherName}`
-              : `From ${loan.otherName}`}
-            , {dateRange(loan.startDate, loan.endDate)}
+            {side === "owner" ? `For ${name}` : `From ${name}`},{" "}
+            {dateRange(loan.startDate, loan.endDate)}
           </p>
+          {side === "owner" && loan.otherRating ? (
+            <button
+              type="button"
+              aria-label={`Read what lenders said about ${name}`}
+              className="flex items-center gap-1 hover:underline"
+              onClick={() => setDialog("reviews")}
+            >
+              <RatingLabel rating={loan.otherRating} />
+              <span className="text-brand underline underline-offset-2">
+                as a borrower
+              </span>
+            </button>
+          ) : (
+            <p>
+              <RatingLabel
+                rating={loan.otherRating}
+                none={side === "owner" ? "First-time borrower" : "New lender"}
+              />
+              {side === "borrower" && loan.otherRating && (
+                <span className="text-muted"> as a lender</span>
+              )}
+            </p>
+          )}
           {loan.otherEmail && (
             <a
-              className="text-tool underline underline-offset-2"
+              className="block truncate text-brand underline underline-offset-2"
               href={`mailto:${loan.otherEmail}`}
             >
               {loan.otherEmail}
             </a>
           )}
         </div>
-        <motion.span
-          key={status.label}
-          initial={{ scale: 0.7, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-        >
-          <Badge tone={status.tone}>{status.label}</Badge>
-        </motion.span>
       </div>
 
       {(loan.status === "requested" ||
@@ -127,6 +238,7 @@ function LoanCard({
             <ActionButton
               variant="secondary"
               done="Marked as returned"
+              onDone={() => setDialog("report")}
               action={() => markReturned({ loanId })}
             >
               Mark returned
@@ -144,6 +256,46 @@ function LoanCard({
         </div>
       )}
 
+      {loan.status === "returned" && (
+        <div className="mt-4 space-y-3">
+          {loan.report && <Report report={loan.report} />}
+          {loan.theirReview && (
+            <Said
+              who={`${name} rated ${side === "owner" ? "the tool" : "you"}`}
+              review={loan.theirReview}
+            />
+          )}
+          {loan.yourReview && (
+            <Said
+              who={`You rated ${side === "owner" ? name : "the tool"}`}
+              review={loan.yourReview}
+            />
+          )}
+          <div className="flex flex-wrap gap-2 empty:hidden">
+            {side === "owner" && !loan.report && (
+              <button
+                type="button"
+                className={buttonClass()}
+                onClick={() => setDialog("report")}
+              >
+                Report its condition
+              </button>
+            )}
+            {!loan.yourReview && (
+              <button
+                type="button"
+                className={buttonClass(
+                  side === "owner" && !loan.report ? "secondary" : "primary",
+                )}
+                onClick={() => setDialog("rate")}
+              >
+                Rate {side === "owner" ? name : "this tool"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {loan.activity.length > 0 && (
         <ul
           aria-label="Automation activity"
@@ -155,7 +307,7 @@ function LoanCard({
                 key={`${entry.type}-${entry.state}-${entry.at}`}
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
-                className={`flex items-center gap-2 ${entry.state === "failed" ? "text-late" : ""}`}
+                className={`flex items-center gap-2 ${entry.state === "failed" ? "text-late-ink" : ""}`}
               >
                 <StateMark state={entry.state} />
                 {describe(entry)}
@@ -163,6 +315,40 @@ function LoanCard({
             ))}
           </AnimatePresence>
         </ul>
+      )}
+
+      {dialog === "report" && (
+        <ReportDialog
+          loanId={loanId}
+          toolName={loan.toolName}
+          borrowerName={name}
+          onClose={() => setDialog(null)}
+          onSent={() => setDialog(loan.yourReview ? null : "rate")}
+        />
+      )}
+      {dialog === "rate" && (
+        <RateDialog
+          loanId={loanId}
+          onClose={() => setDialog(null)}
+          {...(side === "owner"
+            ? {
+                title: `How was ${name} as a borrower?`,
+                audience: `${name} and lenders they ask will see this with your first name.`,
+                placeholder: "Returned on time and clean",
+              }
+            : {
+                title: `How was the ${loan.toolName}?`,
+                audience: "Neighbors will see this with your first name.",
+                placeholder: "Both batteries were charged",
+              })}
+        />
+      )}
+      {dialog === "reviews" && (
+        <BorrowerReviews
+          loanId={loanId}
+          name={name}
+          onClose={() => setDialog(null)}
+        />
       )}
     </motion.li>
   );

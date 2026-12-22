@@ -10,13 +10,13 @@ import {
 import { type ReactNode, useEffect } from "react";
 import { api } from "../../convex/_generated/api";
 import { SignIn } from "./auth-buttons";
-import { WallSkeleton } from "./loading";
+import { GridSkeleton } from "./loading";
 import { ErrorNote, useAction } from "./ui";
 
 function PageSkeleton() {
   return (
     <div className="pt-16">
-      <WallSkeleton />
+      <GridSkeleton />
     </div>
   );
 }
@@ -43,7 +43,7 @@ export function SignedIn({ children }: { children: ReactNode }) {
       </AuthLoading>
       <Unauthenticated>
         <div className="py-20 text-center">
-          <h1 className="font-display text-5xl">Sign in to continue</h1>
+          <h1 className="text-3xl">Sign in to continue</h1>
           <p className="mt-2 mb-6 text-muted">
             Lending and borrowing are for signed-in neighbors.
           </p>

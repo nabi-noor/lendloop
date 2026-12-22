@@ -9,25 +9,39 @@ function Skeleton({ children }: { children: ReactNode }) {
   );
 }
 
-export const wallGrid =
-  "grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-3 lg:grid-cols-4";
+export const toolGrid =
+  "grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4";
 
-export function WallSkeleton() {
+export function GridSkeleton() {
   return (
     <Skeleton>
-      <div className={wallGrid}>
+      <div className={toolGrid}>
         {Array.from({ length: 8 }, (_, index) => (
           <div
             key={index}
-            className="flex animate-pulse flex-col items-center"
+            className="animate-pulse"
             style={{ animationDelay: `${index * 90}ms` }}
           >
-            <div className="size-28 rounded-xl border-2 border-dashed border-line" />
-            <div className="mt-4 h-5 w-28 rounded bg-line/70" />
-            <div className="mt-2 h-4 w-16 rounded bg-line/50" />
-            <div className="mt-3 h-10 w-24 rounded-lg bg-line/40" />
+            <div className="aspect-[6/5] rounded-2xl bg-well" />
+            <div className="mt-3 h-5 w-3/4 rounded bg-well" />
+            <div className="mt-2 h-4 w-1/2 rounded bg-well" />
           </div>
         ))}
+      </div>
+    </Skeleton>
+  );
+}
+
+export function ToolPageSkeleton() {
+  return (
+    <Skeleton>
+      <div className="grid gap-10 pt-6 lg:grid-cols-[1fr_24rem]">
+        <div>
+          <div className="skeleton aspect-[4/3] rounded-2xl" />
+          <div className="skeleton mt-6 h-8 w-1/2" />
+          <div className="skeleton mt-3 h-5 w-3/4" />
+        </div>
+        <div className="skeleton h-96 rounded-2xl" />
       </div>
     </Skeleton>
   );

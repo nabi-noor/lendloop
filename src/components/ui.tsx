@@ -15,21 +15,23 @@ import { toast } from "./toast";
 type Variant = "primary" | "secondary" | "danger";
 
 const variants: Record<Variant, string> = {
-  primary: "border border-tool bg-tool text-tool-ink hover:bg-tool-bright",
-  secondary: "border border-line bg-panel text-ink hover:bg-line/60",
+  primary: "border border-brand bg-brand text-white hover:bg-brand-deep",
+  secondary:
+    "border border-line-strong bg-paper text-ink hover:border-ink hover:bg-well",
   danger:
-    "border border-line bg-panel text-late hover:border-late hover:bg-late hover:text-late-ink",
+    "border border-line-strong bg-paper text-late-ink hover:border-late-ink hover:bg-late",
 };
 
 export function buttonClass(variant: Variant = "primary") {
   return `inline-flex min-h-10 items-center justify-center rounded-lg px-4 py-2 font-semibold transition active:scale-95 disabled:active:scale-100 ${variants[variant]}`;
 }
 
-function messageOf(error: unknown): string {
+export function messageOf(
+  error: unknown,
+  fallback = "Something went wrong. Please try again.",
+): string {
   // Only messages we wrote for people arrive as ConvexError.
-  return error instanceof ConvexError
-    ? String(error.data)
-    : "Something went wrong. Please try again.";
+  return error instanceof ConvexError ? String(error.data) : fallback;
 }
 
 /** Runs an action, blocks double clicks and keeps the error for display. */
@@ -87,6 +89,7 @@ export function ActionButton({
   variant,
   confirm: question,
   done,
+  onDone,
   children,
 }: {
   action: () => Promise<unknown>;
@@ -94,6 +97,7 @@ export function ActionButton({
   confirm?: string;
   /** Shown as a confirmation once it worked. */
   done?: string;
+  onDone?: () => void;
   children: ReactNode;
 }) {
   const { busy, error, run } = useAction();
@@ -103,6 +107,7 @@ export function ActionButton({
     if (!worked) return;
     setAsking(false);
     if (done) toast(done);
+    onDone?.();
   };
   return (
     <>
@@ -164,9 +169,9 @@ export function Dialog({
         onClose();
       }}
       aria-label={title}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-panel p-6 text-ink"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-paper p-6 text-ink"
     >
-      <h2 className="font-display text-2xl">{title}</h2>
+      <h2 className="text-xl">{title}</h2>
       {children}
     </dialog>
   );
@@ -226,7 +231,7 @@ export function FieldError({
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: "auto", x: [0, -6, 6, -3, 0] }}
           exit={{ opacity: 0, height: 0 }}
-          className="overflow-hidden pt-1 font-medium text-late"
+          className="overflow-hidden pt-1 font-medium text-late-ink"
         >
           {children}
         </motion.p>
@@ -263,14 +268,14 @@ export function Badge({
   return (
     <span
       {...props}
-      className={`inline-block rounded-md px-2 py-0.5 text-sm font-medium whitespace-nowrap ${tones[tone]} ${className}`}
+      className={`inline-block rounded-full px-2.5 py-0.5 text-sm font-medium whitespace-nowrap ${tones[tone]} ${className}`}
     />
   );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
   return (
-    <p className="panel border-dashed px-6 py-12 text-center text-muted">
+    <p className="rounded-2xl bg-well px-6 py-14 text-center text-muted">
       {children}
     </p>
   );
@@ -311,8 +316,8 @@ export function Tabs<T extends string>({
           aria-selected={tab.id === active}
           tabIndex={tab.id === active ? 0 : -1}
           onClick={() => onChange(tab.id)}
-          className={`relative px-3 py-3 text-lg font-semibold whitespace-nowrap transition-colors -outline-offset-2 ${
-            tab.id === active ? "text-tool" : "text-muted hover:text-ink"
+          className={`relative px-3 py-3 font-semibold whitespace-nowrap transition-colors -outline-offset-2 ${
+            tab.id === active ? "text-brand" : "text-muted hover:text-ink"
           }`}
         >
           {tab.label}
@@ -321,7 +326,7 @@ export function Tabs<T extends string>({
               key={tab.count}
               initial={{ scale: 1.6 }}
               animate={{ scale: 1 }}
-              className="ml-2 inline-block rounded-md bg-tool px-1.5 text-sm text-tool-ink"
+              className="ml-2 inline-block rounded-full bg-brand px-2 text-sm text-white"
             >
               {tab.count}
             </motion.span>
@@ -329,7 +334,7 @@ export function Tabs<T extends string>({
           {tab.id === active && (
             <motion.span
               layoutId={id}
-              className="absolute inset-x-0 bottom-0 h-1 bg-tool"
+              className="absolute inset-x-0 bottom-0 h-0.5 bg-brand"
             />
           )}
         </button>
