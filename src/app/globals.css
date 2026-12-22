@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-body);
+  --font-display: var(--font-heading);
+  --color-wall: #24435c;
+  --color-panel: #2f546f;
+  --color-well: #1a3448;
+  --color-ink: #ffffff;
+  --color-muted: #cfe0ec;
+  --color-line: #5b83a0;
+  --color-tool: #ffc83d;
+  --color-tool-bright: #ffd970;
+  --color-tool-ink: #1a2c3a;
+  --color-ok: #b9ecd0;
+  --color-ok-ink: #0b3a26;
+  --color-wait: #ffe7ae;
+  --color-wait-ink: #4a3200;
+  --color-late: #ffb4a0;
+  --color-late-ink: #4a1206;
+}
+
+@layer base {
+  html {
+    background: var(--color-wall);
+    color-scheme: dark;
+  }
+  body {
+    color: var(--color-ink);
+    /* The pegboard */
+    background: radial-gradient(#1a3448 2.6px, transparent 3px) 0 0 / 26px 26px;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-tool);
+    outline-offset: 2px;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .field {
+    @apply mt-1 block w-full rounded-lg border border-line bg-well px-3 py-2 text-base text-ink transition-colors;
+  }
+  .field[aria-invalid="true"] {
+    @apply border-late;
+  }
+  .panel {
+    @apply rounded-xl border border-line bg-panel;
+  }
+  .skeleton {
+    @apply animate-pulse rounded bg-line/70;
+  }
+}
+
+/* A tool hangs from its hook, so it turns around the top edge. */
+.tool-shape {
+  color: var(--color-tool);
+  stroke: transparent;
+  stroke-width: 1;
+  transform-origin: 50% 0;
+  transition:
+    color 0.8s,
+    stroke 0.8s;
+}
+.tool-shape[data-out="true"] {
+  color: transparent;
+  stroke: var(--color-muted);
+  stroke-dasharray: 3 2;
+}
+.tool:hover .tool-shape {
+  animation: swing 0.9s ease-in-out;
+}
+
+@keyframes swing {
+  25% {
+    transform: rotate(9deg);
+  }
+  60% {
+    transform: rotate(-6deg);
+  }
+  85% {
+    transform: rotate(3deg);
+  }
+}
+
+dialog {
+  transition:
+    opacity 0.2s,
+    transform 0.25s ease-out;
+}
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+dialog::backdrop {
+  background: rgb(10 24 35 / 0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
